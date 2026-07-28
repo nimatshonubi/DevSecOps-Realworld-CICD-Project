@@ -1,4 +1,4 @@
-# DevSecOps CI/CD Pipeline Project Automation Arch
+ckero# DevSecOps CI/CD Pipeline Project Automation Arch
 ![ProjectArch](https://github.com/awanmbandi/realworld-microservice-project/blob/zdocs/images/DevSecOps-Project-Archas.png)
 
 ## Continuous Observability (Monitoring & Logging) Arch
@@ -11,7 +11,7 @@
 - [NPM](https://www.npmjs.com/) npm is the world's largest software registry. Open source developers from every continent use npm to share and borrow packages, and many organizations use npm to manage private development as well.
 - [SonarQube|SAST](https://docs.sonarqube.org/) SonarQube Catches bugs and vulnerabilities in your app, with thousands of automated Static Code Analysis rules.
 - [OWASP|SCA](https://owasp.org/www-project-dependency-check/) Dependency-Check is a Software Composition Analysis (SCA) tool that attempts to detect publicly disclosed vulnerabilities contained within a project’s dependencies.
-- [Trivy|SAST|IAST](https://trivy.dev/) Trivy is the most popular open source security scanner, reliable, fast, and easy to use. Use Trivy to find vulnerabilities & IaC misconfigurations, SBOM discovery, Cloud scanning, Kubernetes security risks,and more.
+- [Trivy|SAST|SCA](https://trivy.dev/) Trivy is the most popular open source security scanner, reliable, fast, and easy to use. Use Trivy to find vulnerabilities & IaC misconfigurations, SBOM discovery, Cloud scanning, Kubernetes security risks,and more.
 - [ZAP](https://www.zaproxy.org/) OWASP ZAP is a penetration testing and DAST tool that helps developers and security professionals detect and find vulnerabilities in web applications at runtime.
 - [GitGuardian|HoneyTokens](https://www.gitguardian.com/) GitGuardian helps developers and organizations secure their software development process by automatically detecting secrets like API keys, passwords, certificates, encryption keys and other sensitive data. It can as well remediate the risk for private or public source code repositories. 
 - [Docker](https://www.docker.com/) Docker helps developers build, share, run, and verify applications anywhere — without tedious environment configuration or management.
@@ -85,10 +85,11 @@
   - I have also Included a `Docker Volume` setup task as well for `SonarQube`, where the Container Data will be persisted to avoid Data lost.
 ```bash
 # Volume inspection, confirm the docker volume exist
-docker volume inspect volume sonarqube-volume
+docker volume inspect sonarqube-volume
 
 # Create a new conainter, provide your container name and deploy in the `Jenkins-CI` server
 docker run -d --name PROVIDE_NAME_HERE -v sonarqube-volume:/opt/sonarqube/data -p 9000:9000 sonarqube:lts-community
+docker run -d --name sonar -v sonarqube-volume:/opt/sonarqube/data -p 9000:9000 sonarqube:lts-community
 ```
 
 5) Slack 
@@ -136,7 +137,7 @@ aws --version
 docker ps | grep sonarqube:lts-community
 
 # Lastly confirm that the `sonarqube-volume docker volume` was created
-docker volume inspect volume sonarqube-volume
+docker volume inspect sonarqube-volume
 ```
 
 ### 5B) Deploy Your EKS Cluster Environment
@@ -365,6 +366,7 @@ terraform apply --auto-approve
         - ###### Get Cluster Credential From Kube Config
             - `SSH` back into your `Jenkins-CI` server
             - RUN the command: `aws eks update-kubeconfig --name <clustername> --region <region>`
+            aws eks update-kubeconfig --name EKS_Cluster --region us-east-2
             - COPY the Cluster KubeConfig: `cat ~/.kube/config`
             - `COPY` the KubeConfig file content
                 - Create a File Locally
@@ -432,6 +434,7 @@ terraform apply --auto-approve
     - Click on `Create Webhook` 
       - Name: `jenkinswebhook`
       - URL: `http://Jenkins-Server-Private-IP:8080/sonarqube-webhook/`
+       URL: `http://172.31.43.96:8080/sonarqube-webhook/
     ![SonarQubeSetup4!](https://github.com/awanmbandi/realworld-cicd-pipeline-project/raw/zdocs/images/Screen%20Shot%202023-04-24%20at%2011.08.26%20AM.png)
 
     - Go ahead and Confirm in the Jenkinsfile you have the “Quality Gate Stage”. The stage code should look like the below;
