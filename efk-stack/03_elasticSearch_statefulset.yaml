@@ -41,7 +41,7 @@ subjects:
 roleRef:
   kind: ClusterRole
   name: elasticsearch-logging
-  apiGroup: ""
+  apiGroup: rbac.authorization.k8s.io
 ---
 # Elasticsearch deployment itself
 apiVersion: apps/v1
@@ -51,7 +51,7 @@ metadata:
   namespace: efklog
   labels:
     k8s-app: elasticsearch-logging
-    version: v7.3.2
+    version: v7.17.25
     addonmanager.kubernetes.io/mode: Reconcile
 spec:
   serviceName: elasticsearch-logging
@@ -59,18 +59,26 @@ spec:
   selector:
     matchLabels:
       k8s-app: elasticsearch-logging
-      version: v7.3.2
+      version: v7.17.25
   template:
     metadata:
       labels:
         k8s-app: elasticsearch-logging
-        version: v7.3.2
+        version: v7.17.25
     spec:
       serviceAccountName: elasticsearch-logging
+      initContainers:
+      # Elasticsearch requires vm.max_map_count to be at least 262144.
+      # If your OS already sets this to a higher value, feel free to remove.
+      - image: alpine:3.20
+        command: ["/sbin/sysctl", "-w", "vm.max_map_count=262144"]
+        name: elasticsearch-logging-init
+        securityContext:
+          privileged: true 
       containers:
-      - image: quay.io/fluentd_elasticsearch/elasticsearch:v7.3.2
+      - image: docker.elastic.co/elasticsearch/elasticsearch:7.17.25 
         name: elasticsearch-logging
-        imagePullPolicy: Always
+        imagePullPolicy: IfNotPresent
         resources:
           # need more cpu upon initialization, therefore burstable class
           limits:
@@ -88,21 +96,41 @@ spec:
           protocol: TCP
         volumeMounts:
         - name: elasticsearch-logging
-          mountPath: /data
+          mountPath: /usr/share/elasticsearch/data
         env:
         - name: "NAMESPACE"
           valueFrom:
             fieldRef:
               fieldPath: metadata.namespace
+        # FIX: discovery config so the 2 replicas actually form one cluster
+        - name: cluster.name
+          value: "k8s-logs"
+        - name: node.name
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.name
+        - name: discovery.seed_hosts
+          value: "elasticsearch-logging-0.elasticsearch-logging,elasticsearch-logging-1.elasticsearch-logging"
+        - name: cluster.initial_master_nodes
+          value: "elasticsearch-logging-0,elasticsearch-logging-1"
+        - name: ES_JAVA_OPTS
+          value: "-Xms512m -Xmx512m"
+        # FIX: readiness/liveness probes
+        readinessProbe:
+          httpGet:
+            path: /_cluster/health?local=true
+            port: db
+          initialDelaySeconds: 20
+          periodSeconds: 10
+          timeoutSeconds: 5
+        livenessProbe:
+          httpGet:
+            path: /_cluster/health?local=true
+            port: db
+          initialDelaySeconds: 60
+          periodSeconds: 20
+          timeoutSeconds: 5
       volumes:
       - name: elasticsearch-logging
         emptyDir: {}
-      # Elasticsearch requires vm.max_map_count to be at least 262144.
-      # If your OS already sets up this number to a higher value, feel free
-      # to remove this init container.
-      initContainers:
-      - image: alpine:3.6
-        command: ["/sbin/sysctl", "-w", "vm.max_map_count=262144"]
-        name: elasticsearch-logging-init
-        securityContext:
-          privileged: true
+    

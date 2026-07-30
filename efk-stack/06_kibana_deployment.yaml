@@ -1,3 +1,7 @@
+---
+# ============================================================
+# Kibana: Deployment
+# ============================================================
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -20,13 +24,15 @@ spec:
     spec:
       containers:
       - name: kibana-logging
-        image: docker.elastic.co/kibana/kibana-oss:7.3.2
+        image: docker.elastic.co/kibana/kibana:7.17.25
         resources:
           # need more cpu upon initialization, therefore burstable class
           limits:
             cpu: 1000m
+            memory: 1Gi
           requests:
             cpu: 100m
+            memory: 500Mi
         env:
           - name: ELASTICSEARCH_HOSTS
             value: http://elasticsearch-logging:9200
@@ -40,3 +46,29 @@ spec:
         - containerPort: 5601
           name: ui
           protocol: TCP
+        # FIX: added startupProbe/readiness/liveness probes.
+        # The previous liveness probe (initialDelaySeconds: 60, periodSeconds: 15)
+        # killed Kibana at ~90s while it was still finishing first-boot
+        # initialization of its system indices against a freshly-formed ES
+        # cluster -- observed as 8 restarts before it happened to win the race.
+        # A startupProbe disables liveness/readiness checks until it succeeds
+        # once, giving Kibana up to 5 minutes to finish booting; after that,
+        # the tighter liveness/readiness probes take over for ongoing health.
+        startupProbe:
+          httpGet:
+            path: /api/status
+            port: ui
+          periodSeconds: 10
+          failureThreshold: 30   # 30 x 10s = 5 minutes to finish booting
+        readinessProbe:
+          httpGet:
+            path: /api/status
+            port: ui
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        livenessProbe:
+          httpGet:
+            path: /api/status
+            port: ui
+          initialDelaySeconds: 60
+          periodSeconds: 15

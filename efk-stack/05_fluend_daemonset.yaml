@@ -1,3 +1,7 @@
+---
+# ============================================================
+# Fluentd: RBAC
+# ============================================================
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -40,8 +44,11 @@ subjects:
 roleRef:
   kind: ClusterRole
   name: fluentd-es
-  apiGroup: ""
+  apiGroup: rbac.authorization.k8s.io
 ---
+# ============================================================
+# Fluentd: DaemonSet
+# ============================================================
 apiVersion: apps/v1
 kind: DaemonSet
 metadata:
@@ -64,30 +71,61 @@ spec:
       # This annotation ensures that fluentd does not get evicted if the node
       # supports critical pod annotation based priority scheme.
       # Note that this does not guarantee admission on the nodes (#40573).
-      annotations:
-        scheduler.alpha.kubernetes.io/critical-pod: ''
+      # annotations:
+      #   scheduler.alpha.kubernetes.io/critical-pod: ''
     spec:
       serviceAccountName: fluentd-es
+      priorityClassName: system-node-critical
+      # FIX: without tolerations this DaemonSet never schedules onto tainted
+      # master/control-plane nodes, so kube-apiserver/scheduler/etcd logs are
+      # never collected even though system.input.conf tails them.
+      tolerations:
+      - key: node-role.kubernetes.io/master
+        effect: NoSchedule
+      - key: node-role.kubernetes.io/control-plane
+        effect: NoSchedule
+      - key: node.kubernetes.io/not-ready
+        operator: Exists
+        effect: NoExecute
       containers:
       - name: fluentd-es
-        image: quay.io/fluentd_elasticsearch/fluentd:v2.7.0
+        # FIX: quay.io/fluentd_elasticsearch/fluentd:v2.7.0 was built with the
+        # legacy Docker Schema v1 manifest format, which containerd v2.1+ has
+        # dropped support for entirely -- ImagePullBackOff is permanent, not
+        # transient. Switched to the actively maintained official image,
+        # matching your ES7 cluster.
+        image: fluent/fluentd-kubernetes-daemonset:v1-debian-elasticsearch7
         env:
-        - name: FLUENTD_ARGS
-          value: --no-supervisor -q
+        # FIX: FLUENTD_ARGS is not read by this image's entrypoint.
+        # FLUENTD_OPT is the equivalent variable it actually honors.
+        - name: FLUENTD_OPT
+          value: -q
         resources:
           limits:
             memory: 500Mi
           requests:
             cpu: 100m
             memory: 200Mi
+        # FIX: added liveness probe so a wedged fluentd process gets restarted
+        livenessProbe:
+          exec:
+            command:
+            - /bin/sh
+            - -c
+            - "pgrep -f fluentd"
+          initialDelaySeconds: 60
+          periodSeconds: 60
         volumeMounts:
         - name: varlog
           mountPath: /var/log
         - name: varlibdockercontainers
           mountPath: /var/lib/docker/containers
           readOnly: true
+        # FIX: this image's baked-in fluent.conf auto-includes
+        # /fluentd/etc/conf.d/*.conf -- mount the custom ConfigMap there
+        # instead of the old image's /etc/fluent/config.d path.
         - name: config-volume
-          mountPath: /etc/fluent/config.d
+          mountPath: /fluentd/etc/conf.d
       terminationGracePeriodSeconds: 30
       volumes:
       - name: varlog
