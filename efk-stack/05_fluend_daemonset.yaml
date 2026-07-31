@@ -100,6 +100,17 @@ spec:
         # FLUENTD_OPT is the equivalent variable it actually honors.
         - name: FLUENTD_OPT
           value: -q
+        # FIX: this image's built-in fluent.conf includes kubernetes.conf
+        # (with its own <match **> Elasticsearch output block driven by these
+        # env vars) BEFORE conf.d/*.conf. In Fluentd, the first matching
+        # <match> block wins, so the built-in output was silently taking
+        # priority over our custom output.conf -- and with these env vars
+        # unset, it was connecting to a blank host, causing
+        # "no address for  (Resolv::ResolvError)".
+        - name: FLUENT_ELASTICSEARCH_HOST
+          value: elasticsearch-logging-client
+        - name: FLUENT_ELASTICSEARCH_PORT
+          value: "9200"  
         resources:
           limits:
             memory: 500Mi
