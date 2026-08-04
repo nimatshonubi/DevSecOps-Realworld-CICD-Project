@@ -72,7 +72,7 @@ pipeline{
         stage("Docker Build & Push"){
             steps{
                 script{
-                   withDockerRegistry(credentialsId: 'nshonubi', toolName: 'Docker'){
+                   withDockerRegistry(credentialsId: 'DockerHub-Credential', toolName: 'Docker'){
                        sh "docker build -t reddit ."
                        sh "docker tag reddit nshonubi/reddit:latest "
                        sh "docker push nshonubi/reddit:latest "
@@ -99,7 +99,7 @@ pipeline{
         stage('ZAP Dynamic Testing | DAST') {
             steps {
                 sshagent(['OWASP-Zap-Credential']) {
-                    sh 'ssh -o StrictHostKeyChecking=no ubuntu@3.95.245.245 "docker run -t owasp/zap2docker-stable zap-baseline.py -t http://18.191.74.148:30000/" || true'
+                    sh 'ssh -o StrictHostKeyChecking=no ubuntu@54.152.20.83 "docker run -t owasp/zap2docker-stable zap-baseline.py -t http://18.191.177.182:30000/" || true'
                                                         //JENKINS_PUBLIC_IP                                                      //EKS_WORKER_NODE_IP_ADDRESS:3000
                 }
             }
