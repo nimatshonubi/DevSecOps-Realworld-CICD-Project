@@ -58,6 +58,8 @@ pipeline{
                         --nvdApiKey ${NVD_API_KEY}
                         --disableYarnAudit
                         --disableNodeAudit
+                        --exclude "**/monitoring/raw_data/**"
+                        --exclude "**/configurations/monitoring/raw_data/**"
                     """, odcInstallation: 'OWASP-Dependency-Check'
                 }
                 dependencyCheckPublisher pattern: '**/dependency-check-report.xml'
