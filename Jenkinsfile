@@ -56,7 +56,6 @@ pipeline{
                         --scan ./
                         --format ALL
                         --nvdApiKey ${NVD_API_KEY}
-                        --data /var/jenkins_home/owasp-dc-data
                         --disableYarnAudit
                         --disableNodeAudit
                     """, odcInstallation: 'OWASP-Dependency-Check'
